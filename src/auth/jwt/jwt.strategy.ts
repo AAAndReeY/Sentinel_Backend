@@ -43,6 +43,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     return {
       user_id: sub,
       rol: user.rol,
+      username: user.username,
       validator_department: user.validator_department,
       ip,
     };

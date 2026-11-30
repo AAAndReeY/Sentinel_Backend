@@ -56,7 +56,7 @@ export class EvidenceService {
   }
 
   async getFile(path: string[] | string, user: ReportReader): Promise<string> {
-    if (user.rol === 'VALIDATOR') {
+    if (user.rol === 'VALIDATOR' || user.rol === 'VIEWER') {
       const file = await this.prisma.evidence.findFirst({
         where: { path: 'evidence/' + (Array.isArray(path) ? path.join('/') : path),
           deleted_at: null, report: validatorScope(user) },
@@ -74,7 +74,9 @@ export class EvidenceService {
         updated_at: timezoneHelper(),
         deleted_at: timezoneHelper(),
       },
-      where: { id, report: validatorScope(user) },
+      where: { id, report: { AND: [validatorScope(user), { OR: [
+        { process: null }, { process: { not: 'CORRECTION' } }, { user_id: user.user_id || '' },
+      ] }] } },
     });
   }
 

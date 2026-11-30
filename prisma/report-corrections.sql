@@ -1,0 +1,13 @@
+BEGIN;
+ALTER TYPE "Process" ADD VALUE IF NOT EXISTS 'CORRECTION';
+ALTER TABLE "Report" ADD COLUMN IF NOT EXISTS correction_saved BOOLEAN NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS "ReportReview" (
+  id SERIAL PRIMARY KEY,
+  report_id TEXT NOT NULL REFERENCES "Report"(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+  process "Process" NOT NULL,
+  observation TEXT,
+  actor TEXT NOT NULL,
+  created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS "ReportReview_report_id_id_idx" ON "ReportReview"(report_id, id);
+COMMIT;

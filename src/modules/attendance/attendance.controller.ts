@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Body, Query, Param, ParseUUIDPipe, Req, UseGuards } from '@nestjs/common';
 import { AttendanceService } from './attendance.service';
 import { CreateAttendanceDto, FilterAttendanceDto } from './dto';
 import { Can, JwtAuthGuard, RolesGuard } from '../../auth/guard';
@@ -14,6 +14,12 @@ export class AttendanceController {
   @Post()
   create(@Body() dto: CreateAttendanceDto) {
     return this.attendanceService.create(dto);
+  }
+
+  @Can('incidencias', 'view')
+  @Get('report-period/:id')
+  reportPeriod(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.attendanceService.reportPeriod(id, req.user);
   }
 
   @Can('inasistencias', 'view')

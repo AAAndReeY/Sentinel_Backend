@@ -115,11 +115,11 @@ export class AuditService {
     );
   }
 
-  async auditValidate(id: string, approved: Boolean, req: any) {
+  async auditValidate(id: string, approved: Boolean, req: any, correction = false) {
     return await this.create(
       {
-        action: approved ? Action.APPROVE : Action.REJECT,
-        description: approved ? 'Informe aprobado' : 'Informe desaprobado',
+        action: correction ? Action.UPDATE : approved ? Action.APPROVE : Action.REJECT,
+        description: correction ? 'Informe devuelto para corrección' : approved ? 'Informe aprobado' : 'Informe desaprobado',
         model: Model.REPORT,
         register_id: id,
       },

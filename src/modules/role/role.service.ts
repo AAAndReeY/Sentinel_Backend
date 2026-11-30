@@ -12,6 +12,7 @@ import {
   PERMISSION_CATALOG,
   RolePermissions,
   SUPER_ROLE,
+  VIEWER_ROLE,
   SYSTEM_ROLES,
   fullPermissions,
 } from './permissions';
@@ -126,6 +127,8 @@ export class RoleService implements OnModuleInit {
       throw new BadRequestException(
         'El Administrador siempre tiene todos los permisos',
       );
+    if (role.key === VIEWER_ROLE && dto.permissions)
+      throw new BadRequestException('El Visualizador solo puede consultar informes');
     if (role.key === 'VALIDATOR' && dto.permissions?.inasistencias?.length)
       throw new BadRequestException('Las inasistencias se gestionan con el rol Tareaje');
     const data: any = { updated_at: timezoneHelper() };

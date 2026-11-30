@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { ReportReader, validatorScope } from '../report/helpers/validator-scope';
 import { CreateAttendanceDto, FilterAttendanceDto } from './dto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OffenderService } from '../offender/offender.service';
@@ -56,6 +57,20 @@ export class AttendanceService {
     return {
       count: attendances.length,
     };
+  }
+
+  async reportPeriod(id: string, user: ReportReader) {
+    const period = await this.prisma.absence.findFirst({
+      where: { id, deleted_at: null, report: validatorScope(user) },
+      select: { start: true, end: true, mode: true },
+    });
+    if (!period) throw new NotFoundException('Periodo del informe no disponible');
+    const people = await this.findAll({
+      start: period.start.toISOString().slice(0, 10),
+      end: period.end.toISOString().slice(0, 10),
+      mode: period.mode,
+    });
+    return people.filter(person => person.dates.some(day => !day.delete_at));
   }
 
   async findAll(dto: FilterAttendanceDto) {

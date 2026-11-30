@@ -90,6 +90,7 @@ export class DashboardService {
         pending: 0,
         approved: 0,
         rejected: 0,
+        correction: 0,
       };
     });
 
@@ -101,6 +102,7 @@ export class DashboardService {
       if (g.process === null) entry.draft += count;
       else if (g.process === 'PENDING') entry.pending += count;
       else if (g.process === 'APPROVED') entry.approved += count;
+      else if (g.process === 'CORRECTION') entry.correction += count;
       else if (g.process === 'REJECTED') entry.rejected += count;
     });
 
@@ -115,9 +117,10 @@ export class DashboardService {
         acc.pending += u.pending;
         acc.approved += u.approved;
         acc.rejected += u.rejected;
+        acc.correction += u.correction;
         return acc;
       },
-      { total: 0, draft: 0, pending: 0, approved: 0, rejected: 0 },
+      { total: 0, draft: 0, pending: 0, approved: 0, rejected: 0, correction: 0 },
     );
 
     return { general, performance };

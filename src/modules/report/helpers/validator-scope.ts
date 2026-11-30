@@ -9,11 +9,13 @@ const departments = {
 export const validatorDepartments = Object.keys(departments);
 
 export interface ReportReader {
+  user_id?: string;
   rol?: string | null;
   validator_department?: string | null;
 }
 
 export function validatorScope(user: ReportReader): Prisma.ReportWhereInput {
+  if (user.rol === 'VIEWER') return { deleted_at: null };
   if (user.rol !== Rol.VALIDATOR) return {};
   const key = user.validator_department;
   if (!key || !validatorDepartments.includes(key)) return { id: { in: [] } };

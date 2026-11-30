@@ -1,7 +1,6 @@
 import { Cam } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
-  ArrayMinSize,
   IsArray,
   IsIn,
   ArrayUnique,
@@ -45,7 +44,6 @@ class HeaderDto {
   to: RecipientDto;
 
   @IsArray({ message: 'El campo cc debe ser un arreglo válido' })
-  @ArrayMinSize(1, { message: 'Debe haber al menos un destinatario en cc' })
   @ValidateNested({ each: true })
   @Type(() => RecipientDto)
   cc: RecipientDto[];
