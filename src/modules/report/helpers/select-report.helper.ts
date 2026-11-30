@@ -27,6 +27,10 @@ export function buildSelectReport(options?: {
     message: true,
     destination_department: true,
     rejection_reason: true,
+    correction_saved: true,
+    review_history: { orderBy: { id: 'asc' }, select: {
+      id: true, process: true, actor: true, observation: true, created_at: true,
+    } },
     process: true,
     shift: true,
     evidences: {
@@ -46,7 +50,8 @@ export function buildSelectReport(options?: {
   if (options?.relations)
     Object.assign(select, {
       absences: {
-        select: { start: true, end: true, mode: true },
+        where: { deleted_at: null },
+        select: { id: true, start: true, end: true, mode: true },
       },
       bodycam: {
         select: { id: true, name: true, cam: true },

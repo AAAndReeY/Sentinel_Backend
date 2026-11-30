@@ -52,6 +52,7 @@ enum Model {
 }
 
 enum Process {
+  CORRECTION
   PENDING
   APPROVED
   REJECTED
@@ -239,6 +240,8 @@ model Report {
   message               String?
   destination_department String?
   rejection_reason      String?
+  correction_saved      Boolean @default(false)
+  review_history        ReportReview[]
   process               Process?
   shift                 Shift?
   bodycam               Bodycam?              @relation(fields: [bodycam_id], references: [id])
@@ -266,6 +269,17 @@ model Report {
   @@index([offender_id])
   @@index([subject_id])
   @@index([user_id])
+}
+
+model ReportReview {
+  id          Int      @id @default(autoincrement())
+  report_id   String
+  report      Report   @relation(fields: [report_id], references: [id])
+  process     Process
+  observation String?
+  actor       String
+  created_at  DateTime @default(now())
+  @@index([report_id, id])
 }
 
 model Subject {

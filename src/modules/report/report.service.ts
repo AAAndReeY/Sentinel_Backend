@@ -199,7 +199,10 @@ export class ReportService {
         'El informe aún no fue enviado, usted no puede actualizar',
       );
 
-    if (report.process) {
+    if (report.process === Process.CORRECTION) {
+      if (report.user?.id !== req.user.user_id)
+        throw new BadRequestException('Solo quien registró el informe puede corregirlo');
+    } else if (report.process) {
       if (rol === Rol.SENTINEL)
         throw new BadRequestException(
           'El informe ya fue enviado, usted no puede actualizar',
@@ -236,8 +239,8 @@ export class ReportService {
     try {
       uploadedEvidenceIds = await this.prisma.$transaction(async tx => {
         await tx.report.update({
-          data: { ...res, ...clearedAssignments, ...(media ? { media: media as any } : {}), updated_at: timezoneHelper() },
-          where: { id },
+          data: { ...res, ...clearedAssignments, ...(report.process === Process.CORRECTION ? { correction_saved: true } : {}), ...(media ? { media: media as any } : {}), updated_at: timezoneHelper() },
+          where: { id, process: report.process, deleted_at: null },
         });
         for (const [evidenceId, caption] of Object.entries(captionEdits)) {
           const result = await tx.evidence.updateMany({
@@ -277,15 +280,25 @@ export class ReportService {
 
   async send(id: string, department: string, req: any): Promise<any> {
     const report = await this.getReportById(id, req.user);
-    if (report.process) throw new BadRequestException('El informe ya ha sido enviado');
-    const result = await this.prisma.report.updateMany({
-      where: { id, deleted_at: null, process: null, evidences: {
-        some: { deleted_at: null, mimetype: { startsWith: 'image/' } },
-      } },
-      data: { process: Process.PENDING, destination_department: department, updated_at: timezoneHelper() },
+    const resend = report.process === Process.CORRECTION;
+    if (report.process && !resend) throw new BadRequestException('El informe ya ha sido enviado');
+    if (resend && (report.user?.id !== req.user.user_id || !report.correction_saved))
+      throw new BadRequestException('Quien registró el informe debe guardar la corrección antes de reenviarlo');
+    await this.prisma.$transaction(async tx => {
+      const result = await tx.report.updateMany({
+        where: { id, deleted_at: null, process: report.process,
+          ...(resend ? { correction_saved: true, user_id: req.user.user_id } : {}),
+          evidences: { some: { deleted_at: null, mimetype: { startsWith: 'image/' } } },
+        },
+        data: { process: Process.PENDING, correction_saved: false,
+          destination_department: resend ? report.destination_department || department : department,
+          updated_at: timezoneHelper() },
+      });
+      if (!result.count) throw new BadRequestException('Verifica el estado del informe y que tenga una imagen adjunta');
+      if (resend) await tx.reportReview.create({ data: {
+        report_id: id, process: Process.PENDING, actor: req.user.username,
+      } });
     });
-    if (!result.count)
-      throw new BadRequestException('Solo se puede enviar un borrador activo con al menos una imagen adjunta');
     this.gateway.emitReportStatusChanged({ id });
     await this.auditService.auditSend(id, req);
     return { id };
@@ -293,9 +306,11 @@ export class ReportService {
 
   async validate(id: string, dto: ValidateReportDto, req: any): Promise<any> {
     const { approved } = dto;
+    if (approved && dto.correction) throw new BadRequestException('Selecciona una sola decisión');
+    const decision = approved ? Process.APPROVED : dto.correction ? Process.CORRECTION : Process.REJECTED;
     const reason = approved ? null : dto.rejection_reason?.trim();
     if (!approved && !reason)
-      throw new BadRequestException('Escribe la observación del rechazo');
+      throw new BadRequestException('Escribe una observación');
     const report = await this.getReportById(id, req.user);
     if (!report.process)
       throw new BadRequestException('El informe aún no se ha enviado');
@@ -307,16 +322,20 @@ export class ReportService {
         where: { id, process: Process.PENDING, deleted_at: null, AND: validatorScope(req.user) },
         data: {
           code,
-          rejection_reason: reason,
-          process: approved ? Process.APPROVED : Process.REJECTED,
+          rejection_reason: decision === Process.REJECTED ? reason : null,
+          correction_saved: false,
+          process: decision,
           updated_at: timezoneHelper(),
         },
       });
       if (!result.count) throw new BadRequestException('El informe ya no está pendiente de validación');
+      await tx.reportReview.create({ data: {
+        report_id: id, process: decision, actor: req.user.username, observation: reason,
+      } });
       return { id, code };
     });
     this.gateway.emitReportStatusValidate(updated);
-    await this.auditService.auditValidate(id, approved, req);
+    await this.auditService.auditValidate(id, approved, req, dto.correction);
     return { id, state: approved, code: updated.code };
   }
 
@@ -374,7 +393,7 @@ export class ReportService {
       s === 'M' ? 'Mañana' : s === 'T' ? 'Tarde' : s === 'N' ? 'Noche' : s || '';
 
     const processLabel = (p: string | null) =>
-      p === 'PENDING' ? 'Pendiente' : p === 'APPROVED' ? 'Aprobado' : p === 'REJECTED' ? 'Rechazado' : 'Borrador';
+      p === 'CORRECTION' ? 'Por corregir' : p === 'PENDING' ? 'Pendiente' : p === 'APPROVED' ? 'Aprobado' : p === 'REJECTED' ? 'Rechazado' : 'Borrador';
 
     const modeLabel = (m: string) =>
       m === 'JUSTIFIED' ? 'Justificada' : m === 'UNJUSTIFIED' ? 'Injustificada' : '-';

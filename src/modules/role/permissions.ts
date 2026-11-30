@@ -54,6 +54,7 @@ const S = 'SUPERVISOR';
 const C = 'SENTINEL';
 const V = 'VALIDATOR';
 const T = 'TAREAJE';
+export const VIEWER_ROLE = 'VIEWER';
 const G = 'SUBGERENTE';
 const ALL = [A, S, C, V, G];
 
@@ -64,7 +65,7 @@ const DEFAULT_RULES: Record<
 > = {
   dashboard: { view: [A, S, C, G] },
   incidencias: {
-    view: ALL,
+    view: [...ALL, VIEWER_ROLE],
     create: [A, S, C],
     edit: [A, S],
     delete: [A, S],
@@ -120,6 +121,11 @@ export const SYSTEM_ROLES = [
     key: V,
     name: 'Validador',
     description: 'Revisa y aprueba o rechaza los informes.',
+  },
+  {
+    key: VIEWER_ROLE,
+    name: 'Visualizador',
+    description: 'Consulta los informes creados en modo de solo lectura.',
   },
   {
     key: G,
