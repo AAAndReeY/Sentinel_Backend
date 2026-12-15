@@ -28,8 +28,10 @@ export function buildSelectReport(options?: {
     destination_department: true,
     rejection_reason: true,
     correction_saved: true,
-    review_history: { orderBy: { id: 'asc' }, select: {
-      id: true, process: true, actor: true, observation: true, created_at: true,
+    created_at: true,
+    updated_at: true,
+    review_history: { orderBy: [{ created_at: 'asc' }, { id: 'asc' }], select: {
+      id: true, process: true, action: true, actor: true, actor_name: true, observation: true, created_at: true,
     } },
     process: true,
     shift: true,

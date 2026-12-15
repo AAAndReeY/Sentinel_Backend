@@ -5,26 +5,30 @@ import { RedisService } from '../../redis/redis.service';
 
 @Injectable()
 export class SessionService {
-  private prefix: string;
+  private readonly ttl: number;
 
   constructor(
     private readonly config: ConfigService,
     private readonly redis: RedisService,
   ) {
-    this.prefix = this.config.get<string>('REDIS_KEY1') || '';
+    this.ttl = Number(this.config.get<string>('REDIS_SESSION_TTL')) || 300;
   }
 
   async create(dto: CreateSessionDto): Promise<any> {
     const { id, ip, token } = dto;
     await this.redis.sadd(id, ip);
-    await this.redis.expire(id);
-    await this.redis.set(`${id}:${ip}`, token);
+    await this.redis.expire(id, this.ttl);
+    await this.redis.set(`${id}:${ip}`, token, this.ttl);
   }
 
   async findOne(id: string, ip: string, token: string | null): Promise<void> {
     const store = await this.redis.get(`${id}:${ip}`);
     if (!store || store !== token)
       throw new UnauthorizedException('Sesión finalizada, vuelva a ingresar');
+    await Promise.all([
+      this.redis.expire(id, this.ttl),
+      this.redis.set(`${id}:${ip}`, token, this.ttl),
+    ]);
   }
 
   async findAll(users: any[]): Promise<any> {
@@ -34,11 +38,14 @@ export class SessionService {
         user.sessions = null;
         continue;
       }
-      const tokens = await this.redis.mget(
-        ips.map((ip) => `${this.prefix}:${user.id}:${ip}`),
+      const tokens = await Promise.all(
+        ips.map(ip => this.redis.get(`${user.id}:${ip}`)),
       );
-      ips.map((ip, i) => (tokens[i] ? { ip } : null)).filter(Boolean);
-      user.sessions = ips;
+      const activeIps = ips.filter((_, index) => tokens[index]);
+      for (const ip of ips.filter((_, index) => !tokens[index])) {
+        await this.redis.srem(user.id, ip);
+      }
+      user.sessions = activeIps;
     }
     return users;
   }
@@ -58,7 +65,13 @@ export class SessionService {
     for (const ip of ips) await this.redis.srem(id, ip);
   }
 
-  async getActiveIps(id: string): Promise<any> {
-    return await this.redis.smembers(id);
+  async getActiveIps(id: string): Promise<string[]> {
+    const ips = await this.redis.smembers(id);
+    const activeIps: string[] = [];
+    for (const ip of ips) {
+      if (await this.redis.get(`${id}:${ip}`)) activeIps.push(ip);
+      else await this.redis.srem(id, ip);
+    }
+    return activeIps;
   }
 }

@@ -16,8 +16,10 @@ export class RedisService {
     this.expiration = { expiration: { type: 'EX', value: this.ttl } };
   }
 
-  async set(key: string, value: string) {
-    return await this.redis.set(this.getKey(key, true), value, this.expiration);
+  async set(key: string, value: string, ttl = this.ttl) {
+    return await this.redis.set(this.getKey(key, true), value, {
+      expiration: { type: 'EX', value: ttl },
+    });
   }
 
   async get(key: string) {
@@ -50,8 +52,8 @@ export class RedisService {
   }
 
   // Expiracion de key
-  async expire(key: string) {
-    return await this.redis.expire(this.getKey(key), this.ttl);
+  async expire(key: string, ttl = this.ttl) {
+    return await this.redis.expire(this.getKey(key), ttl);
   }
 
   // Obtener store de diferentes keys

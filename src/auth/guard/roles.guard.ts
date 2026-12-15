@@ -21,10 +21,20 @@ export class RolesGuard implements CanActivate {
       'permission',
       targets,
     );
+    const permissionAny = this.reflector.getAllAndOverride<[string, string][]>(
+      'permission-any',
+      targets,
+    );
     const { user, method } = context.switchToHttp().getRequest();
     if (user?.rol === VIEWER_ROLE && !['GET', 'HEAD'].includes(method)) return false;
-    if (!requiredRoles && !permission) return true;
+    if (!requiredRoles && !permission && !permissionAny) return true;
     if (requiredRoles && !requiredRoles.includes(user.rol)) return false;
+    if (permissionAny) {
+      const grants = await Promise.all(
+        permissionAny.map(([module, action]) => this.roleService.can(user.rol, module, action)),
+      );
+      return grants.some(Boolean);
+    }
     if (permission)
       return this.roleService.can(user.rol, permission[0], permission[1]);
     return true;

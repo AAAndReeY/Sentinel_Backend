@@ -65,15 +65,11 @@ export class AuthService {
       });
       throw new UnauthorizedException('Credenciales inválidas');
     }
-    const activeIps = await this.sessionService.getActiveIps(id);
+    let activeIps = await this.sessionService.getActiveIps(id);
     if (activeIps.includes(ip)) {
-      await this.auditService.auditAuth({
-        ...auditData,
-        status: Status.BLOCKED,
-        description: 'Intento de otra sesión con la misma IP',
-        user_id: id,
-      });
-      throw new UnauthorizedException(`Solo se permite una sesión por IP`);
+      // Credenciales válidas en el mismo equipo: sustituye la sesión anterior.
+      await this.sessionService.deactivate({ user_id: id, ip });
+      activeIps = activeIps.filter(activeIp => activeIp !== ip);
     }
     if (activeIps.length >= user.max_ips) {
       await this.auditService.auditAuth({
