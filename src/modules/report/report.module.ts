@@ -11,6 +11,7 @@ import { LeadModule } from '../lead/lead.module';
 import { OffenderModule } from '../offender/offender.module';
 import { SubjectModule } from '../subject/subject.module';
 import { UserModule } from '../user/user.module';
+import { RoleModule } from '../role/role.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { UserModule } from '../user/user.module';
     OffenderModule,
     SubjectModule,
     UserModule,
+    RoleModule,
   ],
   controllers: [ReportController],
   providers: [ReportGateway, ReportService, PrismaService],

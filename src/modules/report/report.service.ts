@@ -24,6 +24,7 @@ import { LackService } from '../lack/lack.service';
 import { OffenderService } from '../offender/offender.service';
 import { SubjectService } from '../subject/subject.service';
 import { UserService } from '../user/user.service';
+import { RoleService } from '../role/role.service';
 import {
   dateString,
   getShift,
@@ -31,6 +32,10 @@ import {
   timezoneHelper,
   verifyUpdateFiles,
 } from '../../common/helpers';
+
+function actorName(user: { name?: string; lastname?: string; username?: string }): string {
+  return [user.name, user.lastname].filter(Boolean).join(' ').trim() || user.username || 'Usuario';
+}
 
 function firstReportLink(raw: string | null): string {
   if (!raw) return '';
@@ -57,6 +62,7 @@ export class ReportService {
     private readonly offenderService: OffenderService,
     private readonly subjectSubject: SubjectService,
     private readonly userService: UserService,
+    private readonly roleService: RoleService,
   ) {}
 
   async create(dto: CreateReportDto, req: any) {
@@ -132,6 +138,12 @@ export class ReportService {
         updated_at: timezoneHelper(),
       },
     });
+    await this.prisma.reportReview.create({ data: {
+      report_id: id,
+      action: 'CREATED',
+      actor: req.user.username,
+      actor_name: actorName(req.user),
+    } });
     await this.auditService.auditCreate(Model.REPORT, id, req);
     return { id, message };
   }
@@ -200,8 +212,8 @@ export class ReportService {
       );
 
     if (report.process === Process.CORRECTION) {
-      if (report.user?.id !== req.user.user_id)
-        throw new BadRequestException('Solo quien registró el informe puede corregirlo');
+      if (!(await this.canCorrect(report, req.user)))
+        throw new BadRequestException('Se requiere permiso de edición o envío en incidencias para corregir este informe');
     } else if (report.process) {
       if (rol === Rol.SENTINEL)
         throw new BadRequestException(
@@ -249,6 +261,13 @@ export class ReportService {
           if (!result.count) throw new BadRequestException('El anexo ya no está disponible');
         }
         const ids = files.length ? await this.evidenceService.attach(tx, files, captions, id, written) : [];
+        await tx.reportReview.create({ data: {
+          report_id: id,
+          process: report.process,
+          action: report.process === Process.CORRECTION ? 'CORRECTION_SAVED' : 'UPDATED',
+          actor: req.user.username,
+          actor_name: actorName(req.user),
+        } });
         await this.auditService.auditUpdate(Model.REPORT, dto, report, req, tx);
         return ids;
       });
@@ -271,6 +290,13 @@ export class ReportService {
       },
       where: { id },
     });
+    await this.prisma.reportReview.create({ data: {
+      report_id: id,
+      process: report.process,
+      action: inactive ? 'RESTORED' : 'DELETED',
+      actor: req.user.username,
+      actor_name: actorName(req.user),
+    } });
     await this.auditService.auditDelete(Model.REPORT, id, inactive, req);
     return {
       action: inactive ? Action.RESTORE : Action.DELETE,
@@ -282,12 +308,13 @@ export class ReportService {
     const report = await this.getReportById(id, req.user);
     const resend = report.process === Process.CORRECTION;
     if (report.process && !resend) throw new BadRequestException('El informe ya ha sido enviado');
-    if (resend && (report.user?.id !== req.user.user_id || !report.correction_saved))
-      throw new BadRequestException('Quien registró el informe debe guardar la corrección antes de reenviarlo');
+    const canCorrect = await this.canCorrect(report, req.user);
+    if (resend && (!canCorrect || !report.correction_saved))
+      throw new BadRequestException('Un usuario con permiso de edición o envío debe guardar la corrección antes de reenviarla');
     await this.prisma.$transaction(async tx => {
       const result = await tx.report.updateMany({
         where: { id, deleted_at: null, process: report.process,
-          ...(resend ? { correction_saved: true, user_id: req.user.user_id } : {}),
+          ...(resend ? { correction_saved: true } : {}),
           evidences: { some: { deleted_at: null, mimetype: { startsWith: 'image/' } } },
         },
         data: { process: Process.PENDING, correction_saved: false,
@@ -295,8 +322,12 @@ export class ReportService {
           updated_at: timezoneHelper() },
       });
       if (!result.count) throw new BadRequestException('Verifica el estado del informe y que tenga una imagen adjunta');
-      if (resend) await tx.reportReview.create({ data: {
-        report_id: id, process: Process.PENDING, actor: req.user.username,
+      await tx.reportReview.create({ data: {
+        report_id: id,
+        process: Process.PENDING,
+        action: resend ? 'RESUBMITTED' : 'SENT',
+        actor: req.user.username,
+        actor_name: actorName(req.user),
       } });
     });
     this.gateway.emitReportStatusChanged({ id });
@@ -330,7 +361,12 @@ export class ReportService {
       });
       if (!result.count) throw new BadRequestException('El informe ya no está pendiente de validación');
       await tx.reportReview.create({ data: {
-        report_id: id, process: decision, actor: req.user.username, observation: reason,
+        report_id: id,
+        process: decision,
+        action: decision === Process.CORRECTION ? 'CORRECTION_REQUESTED' : decision,
+        actor: req.user.username,
+        actor_name: actorName(req.user),
+        observation: reason,
       } });
       return { id, code };
     });
@@ -567,6 +603,15 @@ export class ReportService {
     });
 
     return workbook.xlsx.writeBuffer() as unknown as Promise<Buffer>;
+  }
+
+  private async canCorrect(report: any, user: { user_id: string; rol: string }) {
+    if (report.user?.id === user.user_id) return true;
+    const [canEdit, canSend] = await Promise.all([
+      this.roleService.can(user.rol, 'incidencias', 'edit'),
+      this.roleService.can(user.rol, 'incidencias', 'send'),
+    ]);
+    return canEdit || canSend;
   }
 
   private searchIdentity(search: string) {

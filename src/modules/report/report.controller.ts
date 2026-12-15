@@ -21,7 +21,7 @@ import { SendReportDto } from './dto/send-report.dto';
 import { ValidateReportDto } from './dto/validate-report.dto';
 import { ReportService } from './report.service';
 import { CreateReportDto, FilterReportDto, UpdateReportDto } from './dto';
-import { JwtAuthGuard, Can, Roles, RolesGuard } from '../../auth/guard';
+import { JwtAuthGuard, Can, CanAny, Roles, RolesGuard } from '../../auth/guard';
 import { SuccessMessage } from '../../common/decorators';
 import { imageFileFilter } from '../../common/filters';
 import { Request } from 'express';
@@ -95,7 +95,7 @@ export class ReportController {
     return this.reportService.update(id, dto, files, descriptions, req);
   }
 
-  @Can('incidencias', 'send')
+  @CanAny([['incidencias', 'send'], ['incidencias', 'edit']])
   @Patch(':id/send')
   @SuccessMessage('Reporte enviado exitosamente')
   send(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SendReportDto, @Req() req: Request) {

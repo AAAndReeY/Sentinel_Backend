@@ -31,6 +31,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     const user = await this.prisma.user.findFirst({
       select: {
         username: true,
+        name: true,
+        lastname: true,
         rol: true,
         validator_department: true,
       },
@@ -44,6 +46,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       user_id: sub,
       rol: user.rol,
       username: user.username,
+      name: user.name,
+      lastname: user.lastname,
       validator_department: user.validator_department,
       ip,
     };

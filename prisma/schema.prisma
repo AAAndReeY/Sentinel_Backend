@@ -275,9 +275,11 @@ model ReportReview {
   id          Int      @id @default(autoincrement())
   report_id   String
   report      Report   @relation(fields: [report_id], references: [id])
-  process     Process
+  process     Process?
+  action      String?
   observation String?
   actor       String
+  actor_name  String?
   created_at  DateTime @default(now())
   @@index([report_id, id])
 }
